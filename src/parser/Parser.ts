@@ -53,11 +53,6 @@ interface ParserContext {
   filename?: string;
 
   /**
-   * Stack of open blocks (loops and conditionals)
-   */
-  blockStack: Array<{ type: string; name?: string; startPos: number }>;
-
-  /**
    * Whether TMPL_INCLUDE tags are forbidden.
    */
   noIncludes: boolean;
@@ -81,7 +76,6 @@ export class Parser {
       pos: 0,
       tokens,
       filename,
-      blockStack: [],
       noIncludes
     };
   }
@@ -90,32 +84,17 @@ export class Parser {
    * Parse tokens into ParseNode tree
    * Single-pass algorithm with jump address calculation
    *
+   * A block parser consumes its own closing tag and throws when input ends
+   * first, so a closing tag reaching this level has no opener.
+   *
    * @returns ParseNode array (AST)
    */
   parse(): ParseNode[] {
     const nodes: ParseNode[] = [];
 
     while (this.context.pos < this.context.tokens.length) {
-      const token = this.currentToken();
-      if (!token) break;
-
-      const node = this.parseToken(token);
-      if (node) {
-        nodes.push(node);
-      }
-
+      nodes.push(this.parseToken(this.currentToken()));
       this.context.pos += 1;
-    }
-
-    // Check for unclosed blocks
-    if (this.context.blockStack.length > 0) {
-      const unclosed = this.context.blockStack[this.context.blockStack.length - 1];
-      if (unclosed) {
-        throw this.error(
-          `Unclosed ${unclosed.type} block${unclosed.name ? ` for "${unclosed.name}"` : ''}`,
-          this.currentToken()
-        );
-      }
     }
 
     return nodes;
@@ -125,12 +104,13 @@ export class Parser {
    * Parse single token into ParseNode
    *
    * @param token - Current token
-   * @returns ParseNode or null if token should be skipped
+   * @returns ParseNode
+   * @throws Error for a closing or ELSE tag with no open block to belong to
    */
-  private parseToken(token: Token): ParseNode | null {
+  private parseToken(token: Token): ParseNode {
     switch (token.type) {
       case 'TEXT':
-        return this.parseTextNode(token);
+        return { type: 'TEXT', content: token.content ?? '' };
 
       case 'VAR':
         return this.parseVarNode(token);
@@ -138,52 +118,28 @@ export class Parser {
       case 'LOOP':
         return this.parseLoopNode(token);
 
-      case 'ENDLOOP':
-        return this.parseEndLoopNode(token);
-
       case 'IF':
-        return this.parseCondBlockNode(token, 'if');
-
       case 'UNLESS':
-        return this.parseCondBlockNode(token, 'unless');
-
-      case 'ELSE':
-        return this.parseElseNode(token);
-
-      case 'ENDIF':
-        return this.parseEndIfNode(token);
+        return this.parseCondBlockNode(token, token.type);
 
       case 'INCLUDE':
         return this.parseIncludeNode(token);
 
-      default:
-        // Unknown token type - skip
-        return null;
-    }
-  }
+      case 'ENDLOOP':
+        throw this.error('Unexpected ENDLOOP without matching LOOP', token);
 
-  /**
-   * Parse TEXT token
-   */
-  private parseTextNode(token: Token): ParseNode {
-    if (token.type !== 'TEXT') {
-      throw this.error('Expected TEXT token', token);
-    }
+      case 'ELSE':
+        throw this.error('Unexpected ELSE without matching IF/UNLESS', token);
 
-    return {
-      type: 'TEXT',
-      content: token.content ?? ''
-    };
+      case 'ENDIF':
+        throw this.error('Unexpected ENDIF without matching IF/UNLESS', token);
+    }
   }
 
   /**
    * Parse VAR token
    */
   private parseVarNode(token: Token): ParseNode {
-    if (token.type !== 'VAR') {
-      throw this.error('Expected VAR token', token);
-    }
-
     // `escape` stays undefined when the tag carried no ESCAPE attribute, which
     // is what lets default_escape apply without overriding an explicit NONE.
     return {
@@ -199,36 +155,14 @@ export class Parser {
    * Parse LOOP token and its body
    */
   private parseLoopNode(token: Token): ParseNode {
-    if (token.type !== 'LOOP') {
-      throw this.error('Expected LOOP token', token);
-    }
-
     const loopName = token.name ?? '';
-
-    // Push loop onto block stack
-    this.context.blockStack.push({
-      type: 'LOOP',
-      name: loopName,
-      startPos: this.context.pos
-    });
-
-    // Parse loop body
     const body: ParseNode[] = [];
     this.context.pos += 1;
 
     while (this.context.pos < this.context.tokens.length) {
       const currentToken = this.currentToken();
-      if (!currentToken) break;
 
-      // Check for ENDLOOP
       if (currentToken.type === 'ENDLOOP') {
-        // Pop from block stack
-        const popped = this.context.blockStack.pop();
-        if (popped?.type !== 'LOOP') {
-          throw this.error(`Mismatched ENDLOOP - expected end of ${popped?.type ?? 'unknown'}`, currentToken);
-        }
-
-        // Create loop node with body
         return {
           type: 'LOOP',
           name: loopName,
@@ -237,40 +171,18 @@ export class Parser {
         };
       }
 
-      // Parse body token
-      const node = this.parseToken(currentToken);
-      if (node) {
-        body.push(node);
-      }
-
+      body.push(this.parseToken(currentToken));
       this.context.pos += 1;
     }
 
-    // Reached end without ENDLOOP
     throw this.error(`Unclosed LOOP block for "${loopName}"`, token);
-  }
-
-  /**
-   * Parse ENDLOOP token
-   * This should not be reached during normal parsing (handled in parseLoopNode)
-   */
-  private parseEndLoopNode(token: Token): ParseNode | null {
-    throw this.error('Unexpected ENDLOOP without matching LOOP', token);
   }
 
   /**
    * Parse IF or UNLESS token and its body
    */
-  private parseCondBlockNode(token: Token, conditionType: 'if' | 'unless'): ParseNode {
-    const blockType = conditionType === 'if' ? 'IF' : 'UNLESS';
+  private parseCondBlockNode(token: Token, blockType: 'IF' | 'UNLESS'): ParseNode {
     const conditionName = token.name ?? '';
-
-    this.context.blockStack.push({
-      type: blockType,
-      name: conditionName,
-      startPos: this.context.pos
-    });
-
     const consequent: ParseNode[] = [];
     const alternate: ParseNode[] = [];
     let inElse = false;
@@ -279,7 +191,6 @@ export class Parser {
 
     while (this.context.pos < this.context.tokens.length) {
       const currentToken = this.currentToken();
-      if (!currentToken) break;
 
       if (currentToken.type === 'ELSE') {
         if (inElse) {
@@ -299,50 +210,21 @@ export class Parser {
           );
         }
 
-        const popped = this.context.blockStack.pop();
-        if (popped?.type !== 'IF' && popped?.type !== 'UNLESS') {
-          throw this.error(`Mismatched ENDIF - expected end of ${popped?.type ?? 'unknown'}`, currentToken);
-        }
-
         return {
           type: 'COND',
           name: conditionName,
-          condition: conditionType,
+          condition: blockType === 'IF' ? 'if' : 'unless',
           consequent,
           alternate: alternate.length > 0 ? alternate : undefined,
           loc: locOf(token)
         };
       }
 
-      const node = this.parseToken(currentToken);
-      if (node) {
-        if (inElse) {
-          alternate.push(node);
-        } else {
-          consequent.push(node);
-        }
-      }
-
+      (inElse ? alternate : consequent).push(this.parseToken(currentToken));
       this.context.pos += 1;
     }
 
     throw this.error(`Unclosed ${blockType} block for "${conditionName}"`, token);
-  }
-
-  /**
-   * Parse ELSE token
-   * This should not be reached during normal parsing (handled in parseIfNode/parseUnlessNode)
-   */
-  private parseElseNode(token: Token): ParseNode | null {
-    throw this.error('Unexpected ELSE without matching IF/UNLESS', token);
-  }
-
-  /**
-   * Parse ENDIF token
-   * This should not be reached during normal parsing (handled in parseIfNode/parseUnlessNode)
-   */
-  private parseEndIfNode(token: Token): ParseNode | null {
-    throw this.error('Unexpected ENDIF without matching IF/UNLESS', token);
   }
 
   /**
@@ -352,7 +234,7 @@ export class Parser {
    * If we encounter an INCLUDE token here, it means include preprocessing wasn't done.
    * This should not happen in normal operation.
    */
-  private parseIncludeNode(token: Token): ParseNode | null {
+  private parseIncludeNode(token: Token): ParseNode {
     if (this.context.noIncludes) {
       throw this.error(
         'HTML::Template : Illegal attempt to use TMPL_INCLUDE in template file : (includes: false)',
@@ -368,19 +250,19 @@ export class Parser {
    * Build an error located at a token, in the template that contains it.
    *
    * @param message - What went wrong
-   * @param token - Token the error is about, when there is one
+   * @param token - Token the error is about
    * @returns Error to throw
    */
-  private error(message: string, token: Token | undefined): Error {
-    return templateError(message, { file: token?.file ?? this.context.filename, line: token?.line, col: token?.col });
+  private error(message: string, token: Token): Error {
+    return templateError(message, { file: token.file ?? this.context.filename, line: token.line, col: token.col });
   }
 
   /**
-   * Get current token
+   * Get the current token; callers check `pos` against the token count first.
    *
-   * @returns Current token or undefined if at end
+   * @returns Current token
    */
-  private currentToken(): Token | undefined {
-    return this.context.tokens[this.context.pos];
+  private currentToken(): Token {
+    return this.context.tokens[this.context.pos] as Token;
   }
 }

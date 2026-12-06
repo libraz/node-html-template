@@ -108,7 +108,7 @@ export class Tokenizer {
     // which Perl reports as a syntax error rather than passing through.
     const lookalike = this.strict ? TAG_LOOKALIKE.exec(text) : null;
     if (lookalike) {
-      throw templateError('Syntax error in <TMPL_*> tag: malformed tag', this.map.locate(startPos + lookalike.index));
+      throw templateError('Syntax error in <TMPL_*> tag: malformed tag', this.at(startPos + lookalike.index));
     }
 
     if (!this.vanguardMode) {
@@ -128,10 +128,7 @@ export class Tokenizer {
         tokens.push(this.createTextToken(text.substring(lastPos, matchStart), startPos + lastPos));
       }
 
-      const varName = match[1];
-      if (varName) {
-        tokens.push({ type: 'VAR', name: varName, ...this.at(startPos + matchStart) });
-      }
+      tokens.push({ type: 'VAR', name: match[1] as string, ...this.at(startPos + matchStart) });
 
       lastPos = VANGUARD_REGEX.lastIndex;
       match = VANGUARD_REGEX.exec(text);

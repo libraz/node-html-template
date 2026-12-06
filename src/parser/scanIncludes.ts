@@ -66,6 +66,7 @@ function parseIncludeName(attributes: string, template: TemplateText, offset: nu
     throw templateError(`Syntax error in <TMPL_INCLUDE> tag: ${error.message}`, template.locate(offset));
   }
 
+  // Checked ahead of validateTagAttributes so the message carries Perl's new() prefix.
   if (!attrs.name) {
     throw templateError('HTML::Template->new() : No NAME given to a TMPL_INCLUDE tag', template.locate(offset));
   }

@@ -155,7 +155,7 @@ export function declKind(decl: ParamDecl): ParamType {
  *
  * @returns Empty shape node
  */
-export function createShapeNode(): ShapeNode {
+function createShapeNode(): ShapeNode {
   return { decls: new Map(), loops: new Map() };
 }
 
