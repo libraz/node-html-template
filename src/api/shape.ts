@@ -8,8 +8,19 @@
  * @module api/shape
  */
 
-import { declKind, type ShapeNode } from '../parser/shape.js';
+import { declKind, type ParamDecl, type ShapeNode } from '../parser/shape.js';
+import { normalizeParamName } from '../utils/helpers.js';
 import type { ParamInfo, TemplateShape } from './types.js';
+
+/**
+ * Public kind of a declaration.
+ *
+ * @param decl - Internal declaration
+ * @returns `loop` or `var`
+ */
+function kindOf(decl: ParamDecl): 'var' | 'loop' {
+  return declKind(decl) === 'LOOP' ? 'loop' : 'var';
+}
 
 /**
  * Build the public view of a shape node.
@@ -19,7 +30,7 @@ import type { ParamInfo, TemplateShape } from './types.js';
  * @returns Read-only view
  */
 export function createShapeView(node: ShapeNode, caseSensitive: boolean): TemplateShape {
-  const normalize = (name: string): string => (caseSensitive ? name : name.toLowerCase());
+  const normalize = (name: string): string => normalizeParamName(name, caseSensitive);
 
   return {
     get names(): readonly string[] {
@@ -33,7 +44,7 @@ export function createShapeView(node: ShapeNode, caseSensitive: boolean): Templa
       return {
         name: decl.raw,
         key: decl.key,
-        kind: declKind(decl) === 'LOOP' ? 'loop' : 'var',
+        kind: kindOf(decl),
         usages: decl.usages,
         hasDefault: decl.hasDefault,
         escapes: decl.escapes,
@@ -49,7 +60,7 @@ export function createShapeView(node: ShapeNode, caseSensitive: boolean): Templa
       const decl = node.decls.get(normalize(name));
       if (!decl) return undefined;
 
-      return declKind(decl) === 'LOOP' ? 'loop' : 'var';
+      return kindOf(decl);
     },
 
     loop(name: string): TemplateShape | undefined {

@@ -14,7 +14,7 @@ import { renderChunks } from '../runtime/chunks.js';
 import { Executor, type ExecutorOptions, StringSink } from '../runtime/Executor.js';
 import { RenderState } from '../runtime/RenderState.js';
 import type { EscapeType, ParamValue, ParseNode } from '../types.js';
-import { createError } from '../utils/helpers.js';
+import { createError, normalizeParamName } from '../utils/helpers.js';
 import { createShapeView } from './shape.js';
 import type { OutputSink, RenderOptions, TemplateData, TemplateShape } from './types.js';
 
@@ -176,7 +176,7 @@ export class Template<T extends object = TemplateData> {
    */
   private assertDeclared(data: T): void {
     for (const name of Object.keys(data)) {
-      const key = this.compiled.caseSensitive ? name : name.toLowerCase();
+      const key = normalizeParamName(name, this.compiled.caseSensitive);
       if (this.compiled.lookupShape.decls.has(key)) continue;
 
       throw createError(

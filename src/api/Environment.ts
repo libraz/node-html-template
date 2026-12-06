@@ -9,8 +9,8 @@
  */
 
 import type { SyncTemplateLoader, TemplateLoader } from '../loader/types.js';
-import { type CacheOptions, TemplateCache, type Versions } from './cache.js';
-import { compile, compileAsync, compileEntry, compileEntryAsync } from './compile.js';
+import { type CacheOptions, TemplateCache } from './cache.js';
+import { compile, compileAsync, compileEntry, compileEntryAsync, resolveSettings } from './compile.js';
 import type { Template } from './Template.js';
 import type { AsyncCompileOptions, CompileOptions, RenderOptions, TemplateData } from './types.js';
 
@@ -145,9 +145,7 @@ export class Environment {
       { ...this.settings(options), filename: id, loader }
     );
 
-    if (key !== undefined) {
-      this.cache?.set(key, template, template.compiled.versions);
-    }
+    this.store(key, template);
 
     return template;
   }
@@ -176,9 +174,7 @@ export class Environment {
       { ...this.settings(options), filename: id, loader }
     );
 
-    if (key !== undefined) {
-      this.cache?.set(key, template, template.compiled.versions);
-    }
+    this.store(key, template);
 
     return template;
   }
@@ -294,6 +290,9 @@ export class Environment {
   /**
    * Return a cached template if it is still current.
    *
+   * A version the loader never supplied is a statement that the template is
+   * immutable, so there is nothing to compare it against.
+   *
    * @param key - Cache key
    * @param loader - Loader consulted for current versions
    * @returns Cached template, or undefined on a miss or a stale entry
@@ -303,8 +302,8 @@ export class Environment {
     if (!entry) return undefined;
 
     if (this.cache?.revalidate && loader.version) {
-      for (const [id, version] of staleCandidates(entry.versions)) {
-        if (loader.version(id) !== version) {
+      for (const [id, version] of entry.versions) {
+        if (version !== undefined && loader.version(id) !== version) {
           this.cache.delete(key);
           return undefined;
         }
@@ -326,8 +325,8 @@ export class Environment {
     if (!entry) return undefined;
 
     if (this.cache?.revalidate && loader.version) {
-      for (const [id, version] of staleCandidates(entry.versions)) {
-        if ((await loader.version(id)) !== version) {
+      for (const [id, version] of entry.versions) {
+        if (version !== undefined && (await loader.version(id)) !== version) {
           this.cache.delete(key);
           return undefined;
         }
@@ -335,6 +334,16 @@ export class Environment {
     }
 
     return entry.template;
+  }
+
+  /**
+   * Cache a freshly compiled template.
+   *
+   * @param key - Cache key, undefined when the compilation must not be cached
+   * @param template - Compiled template
+   */
+  private store(key: string | undefined, template: Template<object>): void {
+    if (key !== undefined) this.cache?.set(key, template, template.compiled.versions);
   }
 
   /**
@@ -360,19 +369,19 @@ export class Environment {
     // callers would get the wrong output.
     if (settings.filters?.length) return undefined;
 
-    const includes = typeof settings.includes === 'object' ? settings.includes : {};
+    const resolved = resolveSettings(settings);
 
     return JSON.stringify([
       this.loaderId(loader),
       id,
-      settings.strict ?? true,
-      settings.caseSensitive ?? true,
-      settings.globalVars ?? false,
-      settings.defaultEscape ?? 'html',
-      settings.legacy?.percentVars ?? false,
-      settings.includes !== false,
-      includes.maxDepth ?? 10,
-      includes.onMissing ?? 'throw'
+      resolved.strict,
+      resolved.caseSensitive,
+      resolved.globalVars,
+      resolved.defaultEscape,
+      resolved.percentVars,
+      resolved.includes,
+      resolved.expand.maxDepth,
+      resolved.expand.onMissing
     ]);
   }
 
@@ -408,23 +417,4 @@ function required<L extends TemplateLoader>(loader: L | undefined): L {
   }
 
   return loader;
-}
-
-/**
- * List the templates in a compilation whose version has to be checked.
- *
- * A version the loader never supplied is a statement that the template is
- * immutable, so there is nothing to compare it against.
- *
- * @param versions - Versions recorded when the template was compiled
- * @returns Entries worth revalidating
- */
-function staleCandidates(versions: Versions): Array<[string, string]> {
-  const candidates: Array<[string, string]> = [];
-
-  for (const [id, version] of versions) {
-    if (version !== undefined) candidates.push([id, version]);
-  }
-
-  return candidates;
 }

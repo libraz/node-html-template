@@ -87,9 +87,7 @@ export function nodeFileLoader(options: NodeFileLoaderOptions = {}): SyncTemplat
       return { id, text: decode(readFileSync(id), id), version };
     },
 
-    version(id: string): string | undefined {
-      return fileVersion(id);
-    }
+    version: fileVersion
   };
 
   /**

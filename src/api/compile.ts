@@ -140,7 +140,7 @@ export async function renderAsync<T extends object = TemplateData>(
 /**
  * Compile settings after defaults are applied.
  */
-interface Settings {
+export interface Settings {
   strict: boolean;
   caseSensitive: boolean;
   globalVars: boolean;
@@ -157,7 +157,7 @@ interface Settings {
  * @returns Settings with every default filled in
  * @throws Error when `defaultEscape` names no escape mode
  */
-function resolveSettings(options: CompileOptions | AsyncCompileOptions): Settings {
+export function resolveSettings(options: CompileOptions | AsyncCompileOptions): Settings {
   const includes = options.includes ?? true;
   const includeOptions: IncludeOptions = typeof includes === 'object' ? includes : {};
   const filters = options.filters ?? [];
@@ -172,7 +172,7 @@ function resolveSettings(options: CompileOptions | AsyncCompileOptions): Setting
     expand: {
       maxDepth: includeOptions.maxDepth ?? 10,
       onMissing: includeOptions.onMissing ?? 'throw',
-      filter: (text) => applyFilters(text, [...filters])
+      filter: (text) => applyFilters(text, filters)
     }
   };
 }
