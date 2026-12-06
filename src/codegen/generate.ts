@@ -21,6 +21,9 @@ const RUNTIME_MODULE = '@libraz/html-template';
 /** A name that can be used as a TypeScript interface name */
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
+/** Types the generated module may import from the runtime package */
+type RuntimeType = 'RowSource' | 'ScalarSource';
+
 /** Row type of a loop whose body reads no row member: any row the runtime renders is accepted */
 const EMPTY_ROW = 'RowSource<{}>';
 
@@ -85,7 +88,7 @@ export function generateTypes(source: string, options: CodegenOptions = {}): str
 
   const name = options.name ?? 'TemplateData';
 
-  return declare(template.shape, name, { taken: new Map(), origin: name }, options).join('\n\n');
+  return declare(template.shape, name, { taken: new Map(), needed: new Set(), origin: name }, options).join('\n\n');
 }
 
 /**
@@ -99,20 +102,15 @@ export function generateTypes(source: string, options: CodegenOptions = {}): str
  */
 export function generateModule(entries: readonly TemplateEntry[], options: CodegenOptions = {}): string {
   const taken = new Map<string, string>();
+  const needed = new Set<RuntimeType>();
   const blocks = entries.flatMap((entry) =>
     declare(
       compile(entry.source, { ...options.compile, filename: entry.filename }).shape,
       entry.name,
-      { taken, origin: entry.filename ?? entry.name },
+      { taken, needed, origin: entry.filename ?? entry.name },
       options
     )
   );
-
-  const needed = new Set<string>();
-  for (const block of blocks) {
-    if (block.includes('ScalarSource')) needed.add('ScalarSource');
-    if (block.includes('RowSource')) needed.add('RowSource');
-  }
 
   const header = ['// Generated from template files. Do not edit.'];
   if (needed.size > 0) {
@@ -126,6 +124,8 @@ export function generateModule(entries: readonly TemplateEntry[], options: Codeg
 interface Scope {
   /** Interface name to the origin that claimed it */
   taken: Map<string, string>;
+  /** Runtime types some property has used, which the module must import */
+  needed: Set<RuntimeType>;
   origin: string;
 }
 
@@ -221,6 +221,7 @@ function valueType(
   depth: number
 ): string {
   if (info.kind === 'loop') {
+    scope.needed.add('RowSource');
     const rows = shape.loop(info.name) ?? shape.loop(info.key);
     if (!rows) return EMPTY_ROW;
 
@@ -240,7 +241,10 @@ function valueType(
   // value is legitimate and narrowing it would reject correct calls.
   const conditionOnly = !info.usages.has('var');
 
-  return conditionOnly ? 'unknown' : 'ScalarSource';
+  if (conditionOnly) return 'unknown';
+
+  scope.needed.add('ScalarSource');
+  return 'ScalarSource';
 }
 
 /**
