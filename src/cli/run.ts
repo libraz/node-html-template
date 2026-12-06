@@ -48,6 +48,12 @@ export interface CommandIO {
   directory(path: string): string;
 }
 
+/** Extensions picked up when --ext is not given */
+const DEFAULT_EXT = '.tmpl,.html';
+
+/** Interface name suffix when --suffix is not given */
+const DEFAULT_SUFFIX = 'Data';
+
 const USAGE = `Usage: html-template-codegen <path...> [options]
 
 Generates a TypeScript interface describing the parameters each template
@@ -58,8 +64,8 @@ Options:
       --check        Write nothing; exit 1 if --out is missing or out of date
       --required     Make every property required
       --split        Give each loop's row type its own named interface
-      --ext <list>   Comma-separated extensions to pick up (default: .tmpl,.html)
-      --suffix <s>   Appended to each generated interface name (default: Data)
+      --ext <list>   Comma-separated extensions to pick up (default: ${DEFAULT_EXT})
+      --suffix <s>   Appended to each generated interface name (default: ${DEFAULT_SUFFIX})
       --import <mod> Module the value types are imported from
   -h, --help         Show this message`;
 
@@ -94,7 +100,7 @@ export function run(argv: readonly string[], io: CommandIO): number {
     return 2;
   }
 
-  const extensions = String(values.ext ?? '.tmpl,.html')
+  const extensions = values.ext
     .split(',')
     .map((entry) => entry.trim())
     .filter(Boolean)
@@ -113,19 +119,18 @@ export function run(argv: readonly string[], io: CommandIO): number {
     return 2;
   }
 
-  const suffix = values.suffix ?? 'Data';
   let generated: string;
 
   try {
     const entries: TemplateEntry[] = files.map((file) => ({
-      name: `${pascalCase(io.stem(file))}${suffix}`,
+      name: `${pascalCase(io.stem(file))}${values.suffix}`,
       source: io.readFile(file),
       filename: file
     }));
 
     generated = generateModule(entries, {
-      required: Boolean(values.required),
-      split: Boolean(values.split),
+      required: values.required,
+      split: values.split,
       importFrom: values.import,
       compile: { loader: loaderOver(io, [...new Set(files.map((file) => io.directory(file)))]) }
     });
@@ -204,8 +209,8 @@ function parse(argv: readonly string[]) {
       check: { type: 'boolean', default: false },
       required: { type: 'boolean', default: false },
       split: { type: 'boolean', default: false },
-      ext: { type: 'string' },
-      suffix: { type: 'string' },
+      ext: { type: 'string', default: DEFAULT_EXT },
+      suffix: { type: 'string', default: DEFAULT_SUFFIX },
       import: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false }
     }
