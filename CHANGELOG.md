@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-07
+
+### Fixed
+
+- Only the last slash before a tag's closing `>` is dropped, so
+  `<TMPL_VAR NAME=foo//>` names `foo/` instead of `foo`
+- `ESCAPE` values, `defaultEscape` and `nodeFileLoader` encoding names that
+  match a built-in object property, such as `constructor`, are rejected like
+  any other unknown value
+
+### Type generation
+
+- The generated module imports `ScalarSource` and `RowSource` only when a
+  property uses them; an interface or parameter whose name merely contains one
+  no longer adds an unused import
+
 ## [1.1.0] - 2026-11-10
 
 ### Added
@@ -160,6 +176,7 @@ Each is one option away from the Perl behaviour:
 - Parameter names are matched case-sensitively (`caseSensitive`)
 - Data keys the template does not declare are ignored (`strictData`)
 
+[1.1.1]: https://github.com/libraz/node-html-template/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/libraz/node-html-template/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/libraz/node-html-template/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/libraz/node-html-template/compare/v1.0.0...v1.0.1
