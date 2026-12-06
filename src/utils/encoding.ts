@@ -27,22 +27,22 @@ const BUFFER_ENCODINGS: ReadonlySet<string> = new Set<BufferEncoding>([
 ]);
 
 /** Spellings, with `-` and `_` removed, mapped to the encoding they name */
-const ALIASES: Readonly<Record<string, string>> = {
-  utf8: 'utf-8',
-  utf16: 'utf-16',
-  utf16le: 'utf-16le',
-  utf16be: 'utf-16be',
-  ucs2: 'utf-16le',
-  latin1: 'latin1',
-  iso88591: 'latin1',
-  ascii: 'ascii',
-  binary: 'binary',
-  base64: 'base64',
-  hex: 'hex',
+const ALIASES: ReadonlyMap<string, string> = new Map([
+  ['utf8', 'utf-8'],
+  ['utf16', 'utf-16'],
+  ['utf16le', 'utf-16le'],
+  ['utf16be', 'utf-16be'],
+  ['ucs2', 'utf-16le'],
+  ['latin1', 'latin1'],
+  ['iso88591', 'latin1'],
+  ['ascii', 'ascii'],
+  ['binary', 'binary'],
+  ['base64', 'base64'],
+  ['hex', 'hex'],
   // Perl Encode names TextDecoder does not know as labels
-  shiftjis: 'shift_jis',
-  cp932: 'shift_jis'
-};
+  ['shiftjis', 'shift_jis'],
+  ['cp932', 'shift_jis']
+]);
 
 /** Byte-order-mark detected UTF-16, as Perl's `UTF-16` */
 const UTF16_BOM = 'utf-16';
@@ -63,7 +63,7 @@ export type Decoder = (bytes: Uint8Array, id: string) => string;
  * @throws {Error} When the name is not an encoding this loader can decode
  */
 export function normalizeEncodingName(name: string): string {
-  const alias = ALIASES[name.toLowerCase().replace(/[_-]/g, '')];
+  const alias = ALIASES.get(name.toLowerCase().replace(/[_-]/g, ''));
   if (alias) return alias;
 
   if (BUFFER_ENCODINGS.has(name)) return name;
