@@ -57,10 +57,6 @@ describe('parseTagAttributes', () => {
   it('rejects an escape value Perl does not accept', () => {
     expect(() => parseTagAttributes('v ESCAPE=xml')).toThrow(TagSyntaxError);
   });
-
-  it('ignores a self-closing slash', () => {
-    expect(parseTagAttributes('NAME=foo /')).toEqual({ name: 'foo' });
-  });
 });
 
 describe('buildShape', () => {

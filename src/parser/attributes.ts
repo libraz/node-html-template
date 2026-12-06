@@ -36,14 +36,14 @@ export class TagSyntaxError extends Error {}
  * ESCAPE values accepted by Perl HTML::Template, mapped to their effect.
  * `0` and `none` disable escaping; `1` is a synonym for `html`.
  */
-const ESCAPE_VALUES: Record<string, EscapeType> = {
-  '0': 'none',
-  '1': 'html',
-  none: 'none',
-  html: 'html',
-  url: 'url',
-  js: 'js'
-};
+const ESCAPE_VALUES: ReadonlyMap<string, EscapeType> = new Map([
+  ['0', 'none'],
+  ['1', 'html'],
+  ['none', 'none'],
+  ['html', 'html'],
+  ['url', 'url'],
+  ['js', 'js']
+]);
 
 /** Attribute keywords that require an `=` and a value */
 const KEYWORDS = new Set(['name', 'escape', 'default']);
@@ -73,7 +73,7 @@ export function parseTagAttributes(attrString: string): TagAttributes {
  * @throws TagSyntaxError for values Perl's regex would not match
  */
 export function resolveEscapeType(raw: string): EscapeType {
-  const escapeType = ESCAPE_VALUES[raw.toLowerCase()];
+  const escapeType = ESCAPE_VALUES.get(raw.toLowerCase());
   if (escapeType === undefined) {
     throw new TagSyntaxError(`invalid ESCAPE value '${raw}'`);
   }
@@ -128,10 +128,12 @@ class AttributeScanner {
 
   private sawName = false;
 
+  /**
+   * @param source - Attribute text, with the tag terminator's self-closing
+   *   slash already removed by the tag scan
+   */
   constructor(source: string) {
-    // A self-closing slash is part of the tag terminator, not an attribute.
-    const trimmed = source.trimEnd();
-    this.source = trimmed.endsWith('/') ? trimmed.slice(0, -1) : source;
+    this.source = source;
   }
 
   /**
