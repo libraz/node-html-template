@@ -9,7 +9,7 @@
  */
 
 import type { ShapeNode } from '../parser/shape.js';
-import type { EscapeType, LoopDataItem, VarNode } from '../types.js';
+import type { CondNode, EscapeType, LoopDataItem, ParseNode, VarNode } from '../types.js';
 import { normalizeParamName } from '../utils/helpers.js';
 import { escapeValue } from './Escape.js';
 import type { RenderState } from './RenderState.js';
@@ -34,6 +34,19 @@ export function renderVar(node: VarNode, state: RenderState, defaultEscape: Esca
   const escapeType = node.escape ?? defaultEscape;
 
   return escapeType === 'none' ? value : escapeValue(value, escapeType);
+}
+
+/**
+ * Pick the branch a conditional renders.
+ *
+ * @param node - Conditional node
+ * @param state - Values and scope position for this render
+ * @returns Nodes to render, undefined when the branch taken is an absent ELSE
+ */
+export function selectBranch(node: CondNode, state: RenderState): ParseNode[] | undefined {
+  const isTrue = state.isTrue(node.name);
+
+  return (node.condition === 'if' ? isTrue : !isTrue) ? node.consequent : node.alternate;
 }
 
 /**

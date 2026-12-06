@@ -10,9 +10,8 @@
  */
 
 import type { CondNode, EscapeType, LoopNode, ParseNode, VarNode } from '../types.js';
-import { normalizeParamName } from '../utils/helpers.js';
 import type { RenderState } from './RenderState.js';
-import { renderVar, validateRow } from './renderNode.js';
+import { renderVar, selectBranch, validateRow } from './renderNode.js';
 
 /**
  * Anything that can receive rendered output.
@@ -123,7 +122,7 @@ export class Executor {
     const rows = this.state.rows(node.name);
     if (rows.length === 0) return;
 
-    const bodyShape = this.state.shape?.loops.get(this.normalize(node.name));
+    const bodyShape = this.state.loopShape(node.name);
 
     for (let i = 0; i < rows.length; i += 1) {
       const row = rows[i];
@@ -145,24 +144,9 @@ export class Executor {
    * @param node - Conditional node
    */
   private executeCondNode(node: CondNode): void {
-    const isTrue = this.state.isTrue(node.name);
-    const takeConsequent = node.condition === 'if' ? isTrue : !isTrue;
+    const branch = selectBranch(node, this.state);
 
-    if (takeConsequent) {
-      this.execute(node.consequent);
-    } else if (node.alternate) {
-      this.execute(node.alternate);
-    }
-  }
-
-  /**
-   * Normalize a parameter name for scope lookup.
-   *
-   * @param name - Raw name
-   * @returns Normalized name
-   */
-  private normalize(name: string): string {
-    return normalizeParamName(name, this.options.caseSensitive);
+    if (branch) this.execute(branch);
   }
 }
 

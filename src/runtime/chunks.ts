@@ -11,10 +11,9 @@
 
 import type { ShapeNode } from '../parser/shape.js';
 import type { LoopDataItem, LoopNode, ParseNode } from '../types.js';
-import { normalizeParamName } from '../utils/helpers.js';
 import type { ExecutorOptions } from './Executor.js';
 import type { RenderState } from './RenderState.js';
-import { renderVar, validateRow } from './renderNode.js';
+import { renderVar, selectBranch, validateRow } from './renderNode.js';
 
 /**
  * A position in a list of nodes.
@@ -80,8 +79,7 @@ export function* renderChunks(nodes: ParseNode[], state: RenderState, options: E
       }
 
       case 'COND': {
-        const isTrue = state.isTrue(node.name);
-        const branch = (node.condition === 'if' ? isTrue : !isTrue) ? node.consequent : node.alternate;
+        const branch = selectBranch(node, state);
         if (branch) stack.push({ kind: 'nodes', nodes: branch, index: 0 });
         break;
       }
@@ -90,12 +88,11 @@ export function* renderChunks(nodes: ParseNode[], state: RenderState, options: E
         const rows = state.rows(node.name);
         if (rows.length === 0) break;
 
-        const key = normalizeParamName(node.name, options.caseSensitive);
         stack.push({
           kind: 'loop',
           node,
           rows,
-          bodyShape: state.shape?.loops.get(key),
+          bodyShape: state.loopShape(node.name),
           index: 0,
           entered: false
         });

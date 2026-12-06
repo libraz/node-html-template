@@ -17,6 +17,18 @@ import type { LoopDataItem, ParamValue } from '../types.js';
 import { isTruthy, normalizeParamName } from '../utils/helpers.js';
 import { CachedLazy, getFinalLoopData, getFinalValue, resolveLazy } from '../utils/LazyValue.js';
 
+/** Names every loop iteration gets when loop context variables are on */
+export const LOOP_CONTEXT_VARS = [
+  '__first__',
+  '__inner__',
+  '__outer__',
+  '__last__',
+  '__odd__',
+  '__even__',
+  '__counter__',
+  '__index__'
+] as const;
+
 /** A value as held in render state: a function value may be memoized */
 type StoredValue = ParamValue | CachedLazy;
 
@@ -95,6 +107,16 @@ export class RenderState {
    */
   get shape(): ShapeNode | undefined {
     return this.frame.shape;
+  }
+
+  /**
+   * Parameters a loop's body declares, looked up in the current scope.
+   *
+   * @param name - Loop name
+   * @returns Shape node, or undefined when the template declares nothing for it
+   */
+  loopShape(name: string): ShapeNode | undefined {
+    return this.frame.shape?.loops.get(this.normalize(name));
   }
 
   /**
@@ -222,20 +244,15 @@ export class RenderState {
 
     const odd = index % 2 === 0;
 
-    // Templates spell these in lowercase, but they still go through name
-    // normalization so a case-sensitive template matches them.
-    const set = (name: string, value: ParamValue): void => {
-      params.set(this.normalize(name), value);
-    };
-
-    set('__first__', first);
-    set('__inner__', inner);
-    set('__outer__', outer);
-    set('__last__', last);
-    set('__odd__', odd ? 1 : '');
-    set('__even__', odd ? '' : 1);
-    set('__counter__', index + 1);
-    set('__index__', index);
+    // The names are already lowercase, so normalization would leave them as is.
+    params.set('__first__', first);
+    params.set('__inner__', inner);
+    params.set('__outer__', outer);
+    params.set('__last__', last);
+    params.set('__odd__', odd ? 1 : '');
+    params.set('__even__', odd ? '' : 1);
+    params.set('__counter__', index + 1);
+    params.set('__index__', index);
   }
 
   /**

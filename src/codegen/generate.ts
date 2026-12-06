@@ -13,6 +13,7 @@
 
 import { compile } from '../api/compile.js';
 import type { CompileOptions, ParamInfo, TemplateShape } from '../api/types.js';
+import { LOOP_CONTEXT_VARS } from '../runtime/RenderState.js';
 
 /** Name of the package the generated types import from */
 const RUNTIME_MODULE = '@libraz/html-template';
@@ -29,16 +30,7 @@ const EMPTY_ROW = 'RowSource<{}>';
  * A template may reference them, but no caller supplies them, so they must not
  * appear in the generated row type.
  */
-const CONTEXT_VARS = new Set([
-  '__first__',
-  '__last__',
-  '__inner__',
-  '__outer__',
-  '__odd__',
-  '__even__',
-  '__counter__',
-  '__index__'
-]);
+const CONTEXT_VARS: ReadonlySet<string> = new Set(LOOP_CONTEXT_VARS);
 
 /**
  * How a template's declarations are turned into TypeScript.
